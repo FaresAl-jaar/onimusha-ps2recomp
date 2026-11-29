@@ -156,7 +156,8 @@ vec4 gsSample(vec2 t)
 void main()
 {
     vec4 vc = vColor * (255.0 / 128.0);
-    vec4 c = vc;
+    // An untextured primitive stores its vertex RGB directly. Only texture modulation scales RGB by 1/128.
+    vec4 c = vec4(vColor.rgb, vc.a);
     if (uTextured != 0)
     {
         vec2 tc = vTex.xy / vTex.z;
@@ -581,7 +582,8 @@ void main()
     {
         const GSContext &x = a.context;
         const GSContext &y = b.context;
-        if (x.frame.fbp != y.frame.fbp || x.frame.psm != y.frame.psm || x.frame.fbmsk != y.frame.fbmsk ||
+        if (x.frame.fbp != y.frame.fbp || x.frame.fbw != y.frame.fbw || x.frame.psm != y.frame.psm ||
+            x.frame.fbmsk != y.frame.fbmsk || x.zbuf.zbp != y.zbuf.zbp || x.zbuf.psm != y.zbuf.psm ||
             x.zbuf.zmask != y.zbuf.zmask || x.test != y.test ||
             std::memcmp(&x.scissor, &y.scissor, sizeof(GSScissorReg)) != 0)
             return false;
