@@ -249,12 +249,11 @@ void ps2xApplyHostInput(uint16_t &buttons, uint8_t &lx, uint8_t &ly, uint8_t &rx
     // Mouse camera: while the cursor is captured (click into the window), mouse motion drives the right stick.
     if (host.mouseKeyboard && host.mouseCamera)
     {
-        if (!IsCursorHidden() && IsWindowFocused() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-            (IsWindowFullscreen() || IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)))
+        if (!IsCursorHidden() && IsWindowFocused() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
             DisableCursor();
-        if (IsCursorHidden() && !IsWindowFocused())
+        else if (IsCursorHidden() && !IsWindowFocused())
             EnableCursor();
-        if (IsCursorHidden())
+        else if (IsCursorHidden())
         {
             const Vector2 delta = GetMouseDelta();
             const float sensitivity = static_cast<float>(std::clamp(host.mouseSensitivity, 0.1, 5.0)) * 0.08f;

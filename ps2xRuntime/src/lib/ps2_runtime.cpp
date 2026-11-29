@@ -541,7 +541,7 @@ namespace
     std::atomic<uint64_t> s_audioDrops{0}, s_audioStretches{0}, s_audioDry{0};
 
     // Every 10 s the log gets the game's speed (VBlanks per second, 60 = full speed), the audio health and where the
-    // game thread's time went. Called from the audio callback and, for runs without an audio device, every VBlank.
+    // game thread's time went. Reported from the window loop or, when requested, from the guest VBlank.
     void ps2xSpeedReportImpl()
     {
         static std::mutex s_mutex;
@@ -626,7 +626,6 @@ namespace
 
     void spuStreamCallback(void *buffer, unsigned int frameCount)
     {
-        ps2xSpeedReportImpl();
         auto *out = static_cast<int16_t *>(buffer);
         static std::vector<int16_t> scratch;
         static bool primed = false;
@@ -691,7 +690,9 @@ namespace
 
     void pumpSpuStream()
     {
-        // The stream is fed by spuStreamCallback on the audio thread.
+        static const bool reportFromVblank = std::getenv("PS2X_SPEED_VBLANK") != nullptr;
+        if (!reportFromVblank)
+            ps2xSpeedReportImpl();
     }
 
     void closeSpuStream()
@@ -2828,6 +2829,7 @@ void PS2Runtime::run()
 
     std::atomic<bool> gameThreadFinished{false};
 
+    m_padBackend.pollHostInput();
     std::thread gameThread([&]()
                            {
         ThreadNaming::SetCurrentThreadName("GameThread");
@@ -3079,6 +3081,7 @@ void PS2Runtime::run()
             m_debugUiDrawCallback(*this, m_debugUiUserData);
         }
         EndDrawing();
+        m_padBackend.pollHostInput();
         pumpSpuStream();
 
         if (WindowShouldClose())

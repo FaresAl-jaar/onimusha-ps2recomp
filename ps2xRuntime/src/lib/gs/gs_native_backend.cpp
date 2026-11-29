@@ -81,9 +81,9 @@ uniform usampler2D uSwizzle;
 uniform int uDecode;
 uniform ivec4 uTexFmt;  // swizzle row, page width, page height, bits a pixel takes in memory
 uniform ivec4 uTexSel;  // bit offset in the word (T8H, T4HL, T4HH), bits kept, TBP0, TBW
-uniform ivec4 uTexKind; // 0 CT32 / 1 CT24 / 2 CT16 / 3 indexed, CT16 palette, CSA, palette entries
-uniform ivec4 uClutFmt; // the palette's layout, as uTexFmt
-uniform int uCbp;
+uniform ivec4 uTexKind; // texel format, palette format, masked CSA, saturating palette-bank selection
+// The GS retains 512 halfwords of palette independently of later VRAM writes.
+uniform uvec4 uPalette[64]; // each component packs halfwords i and i+256
 uniform vec3 uTexa;     // TA0, TA1, AEM
 uniform ivec4 uWrapU;   // CLAMP mode, 2^TW - 1, MINU, MAXU
 uniform ivec4 uWrapV;
@@ -132,11 +132,14 @@ vec4 gsTexel(ivec2 p)
     uint v = gsRead(uTexFmt, uTexSel.x, uTexSel.y, uTexSel.z, uTexSel.w, p);
     if (uTexKind.x != 3)
         return gsColor(v, uTexKind.x);
-    // CSM1 palette: entry i at (x, y) of a 16-wide image, a 16-entry palette CSA * 16 entries in.
-    uint index = uTexKind.w == 16 ? (uint(uTexKind.z) * 16u + v) & 255u : v;
-    ivec2 q = ivec2(int((index & 7u) | ((index & 16u) >> 1u)), int(((index >> 5u) << 1u) | ((index >> 3u) & 1u)));
-    uint entry = gsRead(uClutFmt, 0, uClutFmt.w, uCbp, 1, q);
-    return gsColor(entry, uTexKind.y != 0 ? 2 : 0);
+    int index = uTexKind.z * 16 + int(v);
+    if (uTexKind.w != 0) // CSM1, 8-bit indices with a 32-bit palette
+        index = min(index & ~15, 240) + (index & 15);
+    int slot = index & 255;
+    uint entry = uPalette[slot >> 2][slot & 3];
+    if (uTexKind.y == 2)
+        entry = (entry >> ((index & 256) != 0 ? 16 : 0)) & 65535u;
+    return gsColor(entry, uTexKind.y);
 }
 
 vec4 gsSample(vec2 t)
@@ -697,8 +700,7 @@ bool GSNativeBackend::ensureContext(bool create)
     m_uniforms.texFmt = glGetUniformLocation(m_program, "uTexFmt");
     m_uniforms.texSel = glGetUniformLocation(m_program, "uTexSel");
     m_uniforms.texKind = glGetUniformLocation(m_program, "uTexKind");
-    m_uniforms.clutFmt = glGetUniformLocation(m_program, "uClutFmt");
-    m_uniforms.cbp = glGetUniformLocation(m_program, "uCbp");
+    m_uniforms.palette = glGetUniformLocation(m_program, "uPalette[0]");
     m_uniforms.texa = glGetUniformLocation(m_program, "uTexa");
     m_uniforms.wrapU = glGetUniformLocation(m_program, "uWrapU");
     m_uniforms.wrapV = glGetUniformLocation(m_program, "uWrapV");
@@ -1746,7 +1748,6 @@ bool GSNativeBackend::bindDecodedTexture(const GSDrawState &state, uint32_t vram
     glBindTexture(GL_TEXTURE_2D, m_swizzleTexture);
     glActiveTexture(GL_TEXTURE0);
 
-    const GpuLayout clut = tex0.cpsm == 0x02u ? kLayoutC16 : tex0.cpsm == 0x0Au ? kLayoutC16S : kLayoutC32;
     const uint64_t clamp = context.clamp;
     const int maxU = (1 << std::min<uint32_t>(tex0.tw, 10u)) - 1, maxV = (1 << std::min<uint32_t>(tex0.th, 10u)) - 1;
     glUniform1i(m_uniforms.vram, 2);
@@ -1754,9 +1755,18 @@ bool GSNativeBackend::bindDecodedTexture(const GSDrawState &state, uint32_t vram
     glUniform1i(m_uniforms.decode, 1);
     glUniform4i(m_uniforms.texFmt, layout.row, layout.pageWidth, layout.pageHeight, layout.bits);
     glUniform4i(m_uniforms.texSel, bitOffset, bitsKept, static_cast<int>(tex0.tbp0), static_cast<int>(tex0.tbw));
-    glUniform4i(m_uniforms.texKind, kind, clut.bits == 16 ? 1 : 0, static_cast<int>(tex0.csa), entries);
-    glUniform4i(m_uniforms.clutFmt, clut.row, clut.pageWidth, clut.pageHeight, clut.bits);
-    glUniform1i(m_uniforms.cbp, static_cast<int>(tex0.cbp));
+    const int paletteKind = tex0.cpsm == 0x01u ? 1 : (tex0.cpsm == 0x02u || tex0.cpsm == 0x0au) ? 2 : 0;
+    glUniform4i(m_uniforms.texKind, kind, paletteKind, tex0.csa & (paletteKind == 2 ? 31 : 15),
+                tex0.csm == 0u && entries == 256 && paletteKind != 2);
+    if (entries && m_shaderClutGeneration != m_clutGeneration)
+    {
+        const uint16_t *clut = m_memory->clutData();
+        std::array<GLuint, 256> palette;
+        for (size_t i = 0; i < palette.size(); ++i)
+            palette[i] = clut[i] | (static_cast<GLuint>(clut[i + 256]) << 16);
+        glUniform4uiv(m_uniforms.palette, 64, palette.data());
+        m_shaderClutGeneration = m_clutGeneration;
+    }
     glUniform3f(m_uniforms.texa, static_cast<float>(state.texa.ta0), static_cast<float>(state.texa.ta1),
                 state.texa.aem ? 1.0f : 0.0f);
     glUniform4i(m_uniforms.wrapU, static_cast<int>(clamp & 0x3u), maxU, static_cast<int>(clamp >> 4 & 0x3FFu),
@@ -1972,8 +1982,6 @@ bool GSNativeBackend::bindTexture(const GSDrawState &state, const RenderTarget &
         // (A reload's own read: reloadTargetPages brought its pages up to date.)
         const auto [firstPage, endPage] = m_fillingFromMemory ? std::pair<uint32_t, uint32_t>{0u, 0u} : texturePages(context.tex0, context.clamp);
         syncMemoryPages(firstPage, endPage);
-        if (const uint32_t psm = context.tex0.psm; psm == 0x13u || psm == 0x14u || psm == 0x1Bu || psm == 0x24u || psm == 0x2Cu)
-            syncMemoryPages(std::min(context.tex0.cbp / 32u, kPages), std::min((context.tex0.cbp + 4u) / 32u + 1u, kPages));
         if (bindHdTexture(state, width, height))
             return true;
         if (static const bool cpuDecode = std::getenv("PS2X_GS_NATIVE_CPUDECODE") != nullptr;
@@ -2478,6 +2486,7 @@ void GSNativeBackend::Initialize(uint8_t *vram, uint32_t vramSize)
     m_anyDirty = true;
     std::fill(m_gpuNewer.begin(), m_gpuNewer.end(), uint8_t{0});
     m_anyGpuNewer = false;
+    ++m_clutGeneration;
     m_memory->Initialize(vram, vramSize);
 }
 
@@ -2486,6 +2495,7 @@ void GSNativeBackend::Reset()
     m_batch.clear();
     std::fill(m_dirtyBlocks.begin(), m_dirtyBlocks.end(), uint8_t{1});
     m_anyDirty = true;
+    ++m_clutGeneration;
     m_memory->Reset();
 }
 
@@ -2498,18 +2508,29 @@ void GSNativeBackend::Submit(const GSPrimitiveBatch &batch)
 
 void GSNativeBackend::LoadClut(const GSTex0Reg &tex0, const GSTexClutReg &texclut)
 {
-    // The GPU decoding path reads the CLUT from the GPU copy of GS memory at CBP itself (bindTexture brings those
-    // pages up to date); only the CPU paths read it from GS memory on the CPU, and need a target's pixels there first
-    // (a read back for each CLUT load: SC3 loads dozens a frame).
-    static const bool cpuDecode = std::getenv("PS2X_GS_NATIVE_CPUDECODE") != nullptr;
-    if (cpuDecode && tex0.cld >= 1u && tex0.cld <= 5u)
+    const bool fourBit = tex0.psm == 0x14u || tex0.psm == 0x24u || tex0.psm == 0x2cu;
+    const bool eightBit = tex0.psm == 0x13u || tex0.psm == 0x1bu;
+    if ((!fourBit && !eightBit) || tex0.cld == 0u || tex0.cld > 5u)
+        return;
+
+    // Earlier primitives must sample their old palette. The CPU backend performs the
+    // actual load, including the CLD comparison and the CSM1/CSM2 source layout.
+    flushBatch();
+    const uint32_t pageHeight = tex0.cpsm == 2u || tex0.cpsm == 10u ? 64u : 32u;
+    const uint32_t x = tex0.csm ? texclut.cou * 16u : 0u;
+    const uint32_t lastX = tex0.csm ? x + (fourBit ? 15u : 255u) : 15u;
+    const uint32_t row = tex0.csm ? texclut.cov / pageHeight * std::max<uint32_t>(texclut.cbw, 1u) : 0u;
+    const uint32_t base = tex0.cbp / 32u + row;
+    const uint32_t first = base + x / 64u;
+    const uint32_t last = base + lastX / 64u + (tex0.cbp % 32u != 0u);
+    for (uint32_t page = first; page <= last; ++page)
     {
-        const uint32_t first = std::min(tex0.cbp / 32u, kPages), end = std::min((tex0.cbp + 4u) / 32u + 1u, kPages);
-        syncMemoryPages(first, end);
-        pullGpuPages(first, end);
+        const uint32_t physical = page % kPages;
+        syncMemoryPages(physical, physical + 1u);
+        if (m_gpuNewer[physical])
+            pullGpuPages(physical, physical + 1u);
     }
-    if (tex0.cld != 0u)
-        ++m_clutGeneration;
+    ++m_clutGeneration;
     m_memory->LoadClut(tex0, texclut);
 }
 

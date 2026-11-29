@@ -45,6 +45,11 @@ add_library(ps2x::iop ALIAS ps2_iop)
 
 if(PS2X_IOP_BUILD_TESTS)
     enable_testing()
+    add_executable(ps2_iop_spu2_voice_tests tests/spu2_voice_tests.cpp)
+    target_link_libraries(ps2_iop_spu2_voice_tests PRIVATE ps2_iop)
+    target_include_directories(ps2_iop_spu2_voice_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    add_test(NAME ps2_iop_spu2_voice_tests COMMAND ps2_iop_spu2_voice_tests)
+
     add_executable(ps2_iop_emulator_tests tests/iop_emulator_tests.cpp)
     target_link_libraries(ps2_iop_emulator_tests PRIVATE ps2_iop)
     add_test(NAME ps2_iop_emulator_tests COMMAND ps2_iop_emulator_tests)
