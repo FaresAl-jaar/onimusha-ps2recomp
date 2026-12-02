@@ -59,6 +59,7 @@ struct Voice {
     Phase phase = kOff;
     Envelope env;
     std::int16_t buffer[56] = {};
+    std::uint8_t blockFlags[2] = {};
     std::int32_t s1 = 0, s2 = 0;
     std::uint32_t position = 0;
 };
@@ -83,12 +84,6 @@ struct Core {
 std::vector<std::uint16_t> g_ram(kRamWords);
 Core g_cores[2];
 std::uint32_t g_statx_settling[2] = {};
-bool g_block_end[2][24][2];
-
-bool *block_end(const Voice &v) {
-    const int c = &v >= g_cores[1].voices ? 1 : 0;
-    return g_block_end[c][&v - g_cores[c].voices];
-}
 std::uint16_t g_spdif_out = 0, g_spdif_mode = 0, g_spdif_media = 0;
 std::vector<std::int16_t> g_audio;
 bool g_record = false;
@@ -123,16 +118,10 @@ void decode_block(Voice &v, std::int16_t *out) {
         out[i] = static_cast<std::int16_t>(sample);
     }
     v.block[out == v.buffer ? 0 : 1] = at;
-    block_end(v)[out == v.buffer ? 0 : 1] = (flags & 1u) != 0;
+    v.blockFlags[out == v.buffer ? 0 : 1] = static_cast<std::uint8_t>(flags);
     if ((flags & 4u) && !v.lsax_written) v.lsax = at;
     v.next = (at + 8) & kRamMask;
-    if (flags & 1u) {
-        v.next = v.lsax;
-        if (!(flags & 2u)) {
-            v.phase = kRelease;
-            v.env.level = 0;
-        }
-    }
+    if (flags & 1u) v.next = v.lsax;
 }
 
 void key_on(Voice &v) {
@@ -190,22 +179,29 @@ void render_voice(Voice &v, std::int32_t (*sum)[2], std::int16_t *raw) {
         if (v.phase == kOff) break;
         const std::uint32_t index = position >> 12, frac = position & 0xFFFu;
         const std::int32_t sample = (v.buffer[index] * static_cast<std::int32_t>(0x1000 - frac) + v.buffer[index + 1] * static_cast<std::int32_t>(frac)) >> 12;
-        position += step;
-        while ((position >> 12) >= 28) {
-            position -= 28u << 12;
-            std::memmove(v.buffer, v.buffer + 28, 28 * sizeof(std::int16_t));
-            v.end |= block_end(v)[0];
-            v.block[0] = v.block[1];
-            block_end(v)[0] = block_end(v)[1];
-            v.position = position;
-            check_irq(v.block[0], 8);
-            decode_block(v, v.buffer + 28);
-        }
         update_envelope(v);
         const std::int32_t out = sample * v.env.level >> 15;
         if (raw) raw[n] = clamp16(out);
         sum[n][0] += out * (sweep_l ? volume(v.voll, v.vol[0]) : fixed_l) >> 15;
         sum[n][1] += out * (sweep_r ? volume(v.volr, v.vol[1]) : fixed_r) >> 15;
+        position += step;
+        while ((position >> 12) >= 28) {
+            position -= 28u << 12;
+            std::memmove(v.buffer, v.buffer + 28, 28 * sizeof(std::int16_t));
+            const unsigned flags = v.blockFlags[0];
+            v.end |= (flags & 1u) != 0;
+            if ((flags & 3u) == 1u) {
+                // The final block has just played. Prefetching it must not silence the voice.
+                v.phase = kOff;
+                v.env.level = 0;
+                break;
+            }
+            v.block[0] = v.block[1];
+            v.blockFlags[0] = v.blockFlags[1];
+            v.position = position;
+            check_irq(v.block[0], 8);
+            decode_block(v, v.buffer + 28);
+        }
     }
     v.position = position;
 }
@@ -265,6 +261,11 @@ void write_rings(int core, const std::int16_t (*rings)[kBatch]) {
     }
 }
 
+// Several simultaneous voices can exceed 16 bits before master volume and output clipping.
+std::int32_t applyMaster(std::int32_t sum, std::int32_t gain) {
+    return static_cast<std::int32_t>((static_cast<std::int64_t>(sum) * gain) >> 15);
+}
+
 void tick() {
     std::int16_t out[kBatch * 2];
     std::int32_t sum[2][kBatch][2] = {};
@@ -300,7 +301,7 @@ void tick() {
             for (int s = 0; s < 2; ++s) {
                 const std::int32_t music = sum[c][n][s] - voices[c][n][s], scale = master(g_cores[c].mvol[s]);
                 if (levels) {
-                    const double v = static_cast<double>(voices[c][n][s] * scale >> 15), m = static_cast<double>(music * scale >> 15);
+                    const double v = static_cast<double>(applyMaster(voices[c][n][s], scale)), m = static_cast<double>(applyMaster(music, scale));
                     voice_energy += v * v;
                     music_energy += m * m;
                 }
@@ -317,7 +318,8 @@ void tick() {
     for (unsigned n = 0; n < kBatch; ++n) {
         std::int32_t mix[2] = {};
         for (int c = 0; c < 2; ++c) {
-            const std::int32_t l = sum[c][n][0] * master(g_cores[c].mvol[0]) >> 15, r = sum[c][n][1] * master(g_cores[c].mvol[1]) >> 15;
+            const std::int32_t l = applyMaster(sum[c][n][0], master(g_cores[c].mvol[0]));
+            const std::int32_t r = applyMaster(sum[c][n][1], master(g_cores[c].mvol[1]));
             if (!c) {
                 rings[1][0][n] = clamp16(l);
                 rings[1][1][n] = clamp16(r);
@@ -525,10 +527,10 @@ void write_global(std::uint32_t off, std::uint32_t value) {
 void reset() {
     std::fill(g_ram.begin(), g_ram.end(), 0);
     for (Core &k : g_cores) k = Core{};
-    std::memset(g_block_end, 0, sizeof g_block_end);
     g_spdif_out = g_spdif_mode = g_spdif_media = 0;
     g_audio.clear();
     g_record = std::getenv("PS2_DUMP_AUDIO") != nullptr;
+    g_now = 0;
     g_next_tick = 0;
     g_ticking = false;
 }

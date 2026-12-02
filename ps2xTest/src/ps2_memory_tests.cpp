@@ -441,6 +441,53 @@ void register_ps2_memory_tests()
             t.IsTrue(matches, "UNPACK num=0 should copy 256 V4_32 vectors (4096 bytes)");
         });
 
+        tc.Run("VIF split matrix UNPACK commits rows once across DMA boundaries", [](TestCase &t)
+        {
+            PS2Memory mem;
+            t.IsTrue(mem.initialize(), "initialize VIF1");
+            std::vector<uint8_t> packet;
+            appendU32(packet, makeVifCmd(0x01u, 0u, 0x0101u));
+            appendU32(packet, makeVifCmd(0x05u, 0u, 2u)); // STMOD difference mode
+            appendU32(packet, makeVifCmd(0x6Cu, 16u, 0x83F0u));
+            uint32_t expected[64]{};
+            for (uint32_t i = 0; i < 64; ++i)
+            {
+                const uint32_t value = makeVifCmd(0x07u, 0u, i + 1u);
+                appendU32(packet, value);
+                expected[i] = value + (i >= 4u ? expected[i - 4u] : 0u);
+            }
+            appendU32(packet, makeVifCmd(0x07u, 0u, 0x1234u));
+
+            mem.processVIF1Data(packet.data(), 32u);
+            const uint8_t *matrix = mem.getVU1Data() + 0x3F00u;
+            t.IsTrue(std::memcmp(matrix, expected, 16u) == 0, "first complete row is visible");
+            // The destination and cycle belong to the original UNPACK.
+            mem.vif1_regs.tops = 10u;
+            mem.vif1_regs.cycle = 0x1001u;
+            for (uint32_t pos = 32u; pos < 268u; pos += 4u)
+                mem.processVIF1Data(packet.data() + pos, 4u);
+            t.Equals(mem.vif1_regs.mark, 0u, "payload words never execute as MARK");
+            t.IsTrue(std::memcmp(matrix, expected, sizeof(expected)) == 0,
+                     "all 16 accumulated rows arrive at the original matrix address");
+            mem.processVIF1Data(packet.data() + 268u, 4u);
+            t.Equals(mem.vif1_regs.mark, 0x1234u, "next command executes after UNPACK");
+        });
+
+        tc.Run("VIF reset discards an incomplete UNPACK", [](TestCase &t)
+        {
+            PS2Memory mem;
+            t.IsTrue(mem.initialize(), "initialize VIF1");
+            std::vector<uint8_t> packet;
+            appendU32(packet, makeVifCmd(0x6Cu, 2u, 0x3F0u));
+            appendU32(packet, 1u);
+            mem.processVIF1Data(packet.data(), static_cast<uint32_t>(packet.size()));
+            t.IsTrue(mem.writeIORegister(0x10003C10u, 1u), "reset VIF1");
+            packet.clear();
+            appendU32(packet, makeVifCmd(0x07u, 0u, 0x4321u));
+            mem.processVIF1Data(packet.data(), static_cast<uint32_t>(packet.size()));
+            t.Equals(mem.vif1_regs.mark, 0x4321u, "first command after reset runs immediately");
+        });
+
         tc.Run("VIF control commands update MARK MASK ROW and COL registers", [](TestCase &t)
         {
             PS2Memory mem;

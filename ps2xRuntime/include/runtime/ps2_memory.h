@@ -518,6 +518,16 @@ public:
     };
     GifImageTail m_path3Image;
     GifImageTail m_vif1Path2Image;
+    struct Vif1UnpackTail
+    {
+        uint32_t command = 0;
+        uint32_t nextWrite = 0;
+        uint32_t nextSource = 0;
+        uint16_t cycle = 0;
+        uint16_t tops = 0;
+        std::vector<uint8_t> payload;
+    };
+    Vif1UnpackTail m_vif1Unpack;
     static GifImageTail pendingGifImage(const uint8_t *data, uint32_t sizeBytes);
     uint32_t submitImageContinuation(GifPathId path, GifImageTail &tail, const uint8_t *data,
                                      uint32_t availableQwc, bool drainImmediately, bool directHl);

@@ -410,6 +410,7 @@ bool PS2Memory::initialize(size_t ramSize)
     m_path3Masked = false;
     m_path3Image = {};
     m_path3MaskedFifo.clear();
+    m_vif1Unpack = {};
     m_vif1Path2Image = {};
     m_vif1PendingPath2DirectHl = false;
     resetEeTimers();
@@ -1490,6 +1491,7 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
             {
                 const bool wasPath3Masked = m_path3Masked;
                 std::memset(&vif1_regs, 0, sizeof(vif1_regs));
+                m_vif1Unpack = {};
                 m_vif1Path2Image = {};
                 m_vif1PendingPath2DirectHl = false;
                 m_path3Masked = false;

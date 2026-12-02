@@ -322,9 +322,9 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
             return;
     }
 
-    while (pos + 4 <= sizeBytes)
+    while (pos < sizeBytes && (m_vif1Unpack.command || sizeBytes - pos >= 4u))
     {
-        if (m_vif1Path2Image.qwc != 0u && !directFollows(pos))
+        if (!m_vif1Unpack.command && m_vif1Path2Image.qwc != 0u && !directFollows(pos))
         {
             const uint32_t availableQw = (sizeBytes - pos) / 16u;
             if (availableQw == 0u)
@@ -355,9 +355,13 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
             // Otherwise the GIF keeps waiting for the rest of the IMAGE; decode this word as a VIFcode.
         }
 
-        uint32_t cmd;
-        memcpy(&cmd, data + pos, 4);
-        pos += 4;
+        const bool resuming = m_vif1Unpack.command != 0u;
+        uint32_t cmd = m_vif1Unpack.command;
+        if (!resuming)
+        {
+            std::memcpy(&cmd, data + pos, sizeof(cmd));
+            pos += sizeof(cmd);
+        }
 
         uint8_t opcode = (cmd >> 24) & 0x7F;
         uint16_t imm = cmd & 0xFFFF;
@@ -369,9 +373,10 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
         vif1_regs.num = num;
         static uint32_t s_ring[24] = {};
         static uint32_t s_ringPos = 0;
-        s_ring[s_ringPos++ % 24u] = cmd;
+        if (!resuming)
+            s_ring[s_ringPos++ % 24u] = cmd;
         if (static const bool s_check = std::getenv("PS2X_VU1_CHECK34") != nullptr;
-            s_check && opcode == 0x6c && imm == 0x3f0 && num == 16 && (vif1_regs.cycle & 0xFFFFu) != 0x0101u &&
+            s_check && !resuming && opcode == 0x6c && imm == 0x3f0 && num == 16 && (vif1_regs.cycle & 0xFFFFu) != 0x0101u &&
             (vif1_regs.cycle & 0xFFu) != ((vif1_regs.cycle >> 8) & 0xFFu))
         {
             static uint32_t s_dumps = 0;
@@ -384,7 +389,7 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
                 std::fprintf(stderr, "\n");
             }
         }
-        if (irq)
+        if (irq && !resuming)
         {
             vif1_regs.stat |= (1u << 11); // INT
             ps2x::prof::count(ps2x::prof::VifIrqs);
@@ -617,8 +622,9 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
             const uint32_t writeVectorCount = (num == 0u) ? 256u : static_cast<uint32_t>(num);
 
             // STCYCL controls write cycles for UNPACK.
-            uint32_t cl = vif1_regs.cycle & 0xFFu;
-            uint32_t wl = (vif1_regs.cycle >> 8) & 0xFFu;
+            const uint32_t cycle = resuming ? m_vif1Unpack.cycle : vif1_regs.cycle;
+            uint32_t cl = cycle & 0xFFu;
+            uint32_t wl = (cycle >> 8) & 0xFFu;
             if (cl == 0u)
                 cl = 1u;
             if (wl == 0u)
@@ -630,7 +636,7 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
                 s_matrixFix && (imm & 0x3FFu) == 0x3f0u && num == 16u && vn == 3u && vl == 0u && !maskEnable)
                 cl = wl = 1u;
 
-            if (static const bool s_unpackStats = std::getenv("PS2X_VIF_UNPACK_STATS") != nullptr; s_unpackStats)
+            if (static const bool s_unpackStats = std::getenv("PS2X_VIF_UNPACK_STATS") != nullptr; s_unpackStats && !resuming)
             {
                 static std::unordered_map<uint64_t, uint64_t> s_kinds;
                 static uint64_t s_total = 0;
@@ -662,11 +668,11 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
 
             uint32_t vuAddr = (uint32_t)imm & 0x3FFu;
             if ((imm & 0x8000u) != 0u)
-                vuAddr = (vuAddr + (vif1_regs.tops & 0x3FFu)) & 0x3FFu;
+                vuAddr = (vuAddr + (resuming ? m_vif1Unpack.tops : vif1_regs.tops)) & 0x3FFu;
 
             const bool zeroExtend = (imm & 0x4000u) != 0u;
 
-            if (static const bool s_vifLog = std::getenv("PS2X_VIF_LOG") != nullptr; s_vifLog)
+            if (static const bool s_vifLog = std::getenv("PS2X_VIF_LOG") != nullptr; s_vifLog && !resuming)
             {
                 static uint64_t s_unpacks = 0, s_split = 0;
                 ++s_unpacks;
@@ -707,14 +713,32 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
                     }
                 }
             }
-            if (m_vu1Data && totalBytes > 0 && pos + totalBytes <= sizeBytes)
+            const uint32_t previousBytes = static_cast<uint32_t>(m_vif1Unpack.payload.size());
+            const uint32_t consumed = std::min(totalBytes - previousBytes, sizeBytes - pos);
+            const uint32_t available = previousBytes + consumed;
+            const uint8_t *srcBase = data + pos;
+            if (resuming || available < totalBytes)
             {
-                const uint8_t *srcBase = data + pos;
-                uint32_t srcIndex = 0u;
-                for (uint32_t writeIndex = 0; writeIndex < writeVectorCount; ++writeIndex)
+                if (!resuming)
+                {
+                    m_vif1Unpack.command = cmd;
+                    m_vif1Unpack.cycle = static_cast<uint16_t>(cycle);
+                    m_vif1Unpack.tops = static_cast<uint16_t>(vif1_regs.tops);
+                    m_vif1Unpack.payload.reserve(totalBytes);
+                }
+                m_vif1Unpack.payload.insert(m_vif1Unpack.payload.end(), srcBase, srcBase + consumed);
+                srcBase = m_vif1Unpack.payload.data();
+            }
+            uint32_t srcIndex = m_vif1Unpack.nextSource;
+            uint32_t writeIndex = m_vif1Unpack.nextWrite;
+            if (m_vu1Data)
+            {
+                for (; writeIndex < writeVectorCount; ++writeIndex)
                 {
                     const uint32_t cyclePos = writeIndex % wl;
                     const bool sourceAvailable = (cl >= wl) || (cyclePos < cl);
+                    if (sourceAvailable && (srcIndex + 1u) * bytesPerVector > available)
+                        break;
 
                     uint32_t destVec = 0;
                     if (cl >= wl)
@@ -913,10 +937,17 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
                     std::fprintf(stderr, "[vu1check] after UNPACK vu=0x%x num=%u vn=%u vl=%u cl=%u wl=%u mask=%d mode=%u: qw 0x3f4 equals 0x3f1\n",
                                  vuAddr, writeVectorCount, vn, vl, cl, wl, maskEnable ? 1 : 0, vif1_regs.mode);
             }
-            pos += totalBytes;
-
-            if (pos > sizeBytes)
-                break;
+            pos += consumed;
+            if (available < totalBytes)
+            {
+                // Already written rows stay visible. In difference mode, replaying them
+                // would apply the STROW accumulator a second time.
+                m_vif1Unpack.nextSource = srcIndex;
+                m_vif1Unpack.nextWrite = writeIndex;
+                return;
+            }
+            if (resuming)
+                m_vif1Unpack = {};
             continue;
         }
         else
