@@ -1,0 +1,70 @@
+{
+  "programs": [
+    {
+      "crc": "f7b580a4241e78b0",
+      "image": "vu1_f7b580a4241e78b0.bin",
+      "bytes": 16384,
+      "code_lo": 0,
+      "code_hi": 4760,
+      "activations": 499712,
+      "instructions": 1777302634,
+      "xgkicks": 4696952,
+      "entries": [
+        {"pc": 0, "count": 499711}
+      ]
+    },
+    {
+      "crc": "b6f24f0aa8315aff",
+      "image": "vu1_b6f24f0aa8315aff.bin",
+      "bytes": 16384,
+      "code_lo": 0,
+      "code_hi": 4760,
+      "activations": 35095,
+      "instructions": 233239438,
+      "xgkicks": 606355,
+      "entries": [
+        {"pc": 0, "count": 35095}
+      ]
+    },
+    {
+      "crc": "c9c3086829dcbd8c",
+      "image": "vu1_c9c3086829dcbd8c.bin",
+      "bytes": 16384,
+      "code_lo": 0,
+      "code_hi": 4760,
+      "activations": 22332,
+      "instructions": 47154018,
+      "xgkicks": 66996,
+      "entries": [
+        {"pc": 0, "count": 22332}
+      ]
+    },
+    {
+      "crc": "c93bfec523feb0ff",
+      "image": "vu1_c93bfec523feb0ff.bin",
+      "bytes": 16384,
+      "code_lo": 0,
+      "code_hi": 4760,
+      "activations": 12969,
+      "instructions": 53919132,
+      "xgkicks": 133633,
+      "entries": [
+        {"pc": 0, "count": 12969}
+      ]
+    },
+    {
+      "crc": "ea82844fbb63c461",
+      "image": "vu1_ea82844fbb63c461.bin",
+      "bytes": 16384,
+      "code_lo": 0,
+      "code_hi": 4760,
+      "activations": 256,
+      "instructions": 1059792,
+      "xgkicks": 2614,
+      "entries": [
+        {"pc": 0, "count": 256}
+      ]
+    }
+  ],
+  "dropped": 0
+}
