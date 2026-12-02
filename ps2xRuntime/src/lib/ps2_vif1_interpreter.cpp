@@ -248,6 +248,10 @@ static bool s_vif1DirectRemainingHl = false;
 
 void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
 {
+    // VIF1 data that does not come from the VIF1 thread (VIF1 FIFO writes, transfers that were not handed over)
+    // must not run alongside it: the VIF and VU1 state belong to one thread at a time.
+    if (vif1ThreadOn() && !onVif1Thread())
+        syncVif1Thread(Vif1SyncVifRegs);
     ps2x::prof::Scope profScope(ps2x::prof::Vif);
     if (sizeBytes == 0u)
         return;

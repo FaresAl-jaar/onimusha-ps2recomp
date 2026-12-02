@@ -1390,6 +1390,7 @@ void PS2Memory::write128(uint32_t address, __m128i value)
 
 bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
 {
+    syncVif1IfTouched(address, true, value);
     size_t timerIndex = 0u;
     uint32_t timerOffset = 0u;
     if (decodeEeTimerRegister(address, timerIndex, timerOffset))
@@ -2915,6 +2916,7 @@ int PS2Memory::pollDmaRegisters()
 
 uint32_t PS2Memory::readIORegister(uint32_t address)
 {
+    syncVif1IfTouched(address);
     size_t timerIndex = 0u;
     uint32_t timerOffset = 0u;
     if (decodeEeTimerRegister(address, timerIndex, timerOffset))
@@ -3338,8 +3340,8 @@ void PS2Memory::syncVif1IfTouched(uint32_t address, bool write, uint64_t value)
         }
         syncVif1Thread(Vif1SyncGsPriv);
     }
-    else if (phys >= 0x10003800u && phys < 0x10004000u)
-        syncVif1Thread(Vif1SyncVifRegs);
+    else if ((phys >= 0x10003800u && phys < 0x10004000u) || (phys >= 0x10005000u && phys < 0x10006000u))
+        syncVif1Thread(Vif1SyncVifRegs); // VIF registers and the VIF1 FIFO
     else if (phys >= 0x11008000u && phys < 0x11010000u)
         syncVif1Thread(Vif1SyncVu1Mem);
 }
