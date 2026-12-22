@@ -77,6 +77,24 @@ namespace
     };
 }
 
+namespace
+{
+    // True when the data holds an A+D write to SIGNAL (register 0x60 in the upper half of a qword). Pixel data
+    // that looks the same only costs the hand-over to the VIF1 thread.
+    bool chainHasGsSignal(const std::vector<uint8_t> &data)
+    {
+        const size_t qwords = data.size() / 16u;
+        for (size_t i = 0; i < qwords; ++i)
+        {
+            uint64_t upper;
+            std::memcpy(&upper, data.data() + i * 16u + 8u, sizeof(upper));
+            if (upper == 0x60u)
+                return true;
+        }
+        return false;
+    }
+}
+
 void ps2xRefreshActiveDmaChains()
 {
     for (const ActiveChain &chain : g_activeChains)
@@ -2141,7 +2159,12 @@ void PS2Memory::processPendingTransfers()
         startVif1Thread();
     if (m_vif1ThreadOn)
     {
-        if (m_pendingGifTransfers.empty() && m_pendingVif0Transfers.empty() && !m_pendingVif1Transfers.empty())
+        // A GS SIGNAL handler may write the data a chain sends next (Capcom streams the logos and the title
+        // picture that way), so such a transfer must run here, where the unread part is read again after the
+        // handler. In-game chains carry no SIGNAL.
+        const bool hasSignal = std::any_of(m_pendingVif1Transfers.begin(), m_pendingVif1Transfers.end(),
+                                           [](const PendingTransfer &p) { return chainHasGsSignal(p.chainData); });
+        if (!hasSignal && m_pendingGifTransfers.empty() && m_pendingVif0Transfers.empty() && !m_pendingVif1Transfers.empty())
         {
             const uint32_t fbrst = m_vif1FbrstSource ? m_vif1FbrstSource() : 0u;
             std::vector<Vif1Job> jobs;
