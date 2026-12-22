@@ -225,12 +225,38 @@ namespace ps2recomp
 
     std::string CodeGenerator::translateInstruction(const Instruction &inst)
     {
-        return InstructionTranslator(*this).translate(inst, {});
+        return withVu0Flags(inst, InstructionTranslator(*this).translate(inst, {}));
     }
 
     std::string CodeGenerator::translateInstruction(const Instruction &inst, const MemoryAccessHint &memoryHint)
     {
-        return InstructionTranslator(*this).translate(inst, memoryHint);
+        return withVu0Flags(inst, InstructionTranslator(*this).translate(inst, memoryHint));
+    }
+
+    bool CodeGenerator::readsVu0Flags(const Instruction &inst)
+    {
+        // CFC2 rt, $vi16 (status) or $vi17 (MAC)
+        const uint32_t control = (inst.raw >> 11) & 0x1Fu;
+        return (inst.raw >> 26) == 0x12u && ((inst.raw >> 21) & 0x1Fu) == 0x02u && (control == 16u || control == 17u);
+    }
+
+    std::string CodeGenerator::withVu0Flags(const Instruction &inst, std::string code) const
+    {
+        if (!m_emitVu0Flags || (inst.raw >> 25) != 0x25u) // COP2 with the CO bit: a VU0 macro operation
+            return code;
+        // ADD, SUB, MUL, MADD, MSUB, OPMULA and OPMSUB in all forms; both opcode tables number them alike.
+        uint32_t op = inst.raw & 0x3Fu;
+        if (op >= 0x3Cu)
+            op = (inst.raw & 0x3u) | ((inst.raw >> 4) & 0x7Cu);
+        const bool fmac = op <= 0x0Fu || (op >= 0x18u && op <= 0x1Cu) || op == 0x1Eu || (op >= 0x20u && op <= 0x2Au) ||
+                          (op >= 0x2Cu && op <= 0x2Eu);
+        if (!fmac)
+            return code;
+        const size_t end = code.rfind('}');
+        if (end == std::string::npos || code.find("__m128 res = ") == std::string::npos)
+            throw std::runtime_error(fmt::format("VU0 flags: no result variable in the code for 0x{:X}", inst.address));
+        code.insert(end, fmt::format("ps2_vu0_fmac_flags(ctx, res, {}u); ", (inst.raw >> 21) & 0xFu));
+        return code;
     }
 
     std::string CodeGenerator::translateSpecialInstruction(const Instruction &inst)

@@ -1,6 +1,7 @@
 #include <stdexcept>
 #include "ps2_runtime_macros.h"
 #include "ps2_runtime.h"
+#include "ps2_vu0_flags.h"
 #include <ps2_recompiled_functions.h>
 #include <ps2_recompiled_stubs.h>
 
@@ -49,10 +50,10 @@ void sub_001D98E0_0x1d98e0(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtim
     ctx->vu0_status = static_cast<uint16_t>(GPR_U32(ctx, 0) & 0xFFFFu);
     // 0x1d9904: 0x4bc063ac  vsub.xyz    $vf14, $vf12, $vf0
     ctx->pc = 0x1d9904u;
-    { __m128 res = PS2_VSUB(ctx->vu0_vf[12], ctx->vu0_vf[0]); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[14] = PS2_VBLEND(ctx->vu0_vf[14], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VSUB(ctx->vu0_vf[12], ctx->vu0_vf[0]); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[14] = PS2_VBLEND(ctx->vu0_vf[14], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 14u); }
     // 0x1d9908: 0x4b8c6bac  vsub.xy     $vf14, $vf13, $vf12
     ctx->pc = 0x1d9908u;
-    { __m128 res = PS2_VSUB(ctx->vu0_vf[13], ctx->vu0_vf[12]); __m128i mask = _mm_set_epi32(0, 0, -1, -1); ctx->vu0_vf[14] = PS2_VBLEND(ctx->vu0_vf[14], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VSUB(ctx->vu0_vf[13], ctx->vu0_vf[12]); __m128i mask = _mm_set_epi32(0, 0, -1, -1); ctx->vu0_vf[14] = PS2_VBLEND(ctx->vu0_vf[14], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 12u); }
     // 0x1d990c: 0x4a0002ff  vnop
     ctx->pc = 0x1d990cu;
     // NOP operation, no action needed for VU0

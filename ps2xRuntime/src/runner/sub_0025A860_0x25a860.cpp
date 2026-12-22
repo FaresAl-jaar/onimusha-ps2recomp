@@ -1,6 +1,7 @@
 #include <stdexcept>
 #include "ps2_runtime_macros.h"
 #include "ps2_runtime.h"
+#include "ps2_vu0_flags.h"
 #include <ps2_recompiled_functions.h>
 #include <ps2_recompiled_stubs.h>
 
@@ -241,7 +242,7 @@ void sub_0025A860_0x25a860(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtim
     WRITE32(ADD32(GPR_U32(ctx, 4), 696), GPR_U32(ctx, 1));
     // 0x25a984: 0x4be00048  vmaddx.xyzw $vf1, $vf0, $vf0x
     ctx->pc = 0x25a984u;
-    { __m128 mul_res = PS2_VMUL(ctx->vu0_vf[0], _mm_shuffle_ps(ctx->vu0_vf[0], ctx->vu0_vf[0], _MM_SHUFFLE(0,0,0,0))); __m128 res = PS2_VADD(ctx->vu0_acc, mul_res); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[1] = _mm_blendv_ps(ctx->vu0_vf[1], res, _mm_castsi128_ps(mask)); }
+    { __m128 mul_res = PS2_VMUL(ctx->vu0_vf[0], _mm_shuffle_ps(ctx->vu0_vf[0], ctx->vu0_vf[0], _MM_SHUFFLE(0,0,0,0))); __m128 res = PS2_VADD(ctx->vu0_acc, mul_res); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[1] = _mm_blendv_ps(ctx->vu0_vf[1], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 15u); }
     // 0x25a988: 0xf88102c0  sqc2        $vf1, 0x2C0($a0)
     ctx->pc = 0x25a988u;
     WRITE128(ADD32(GPR_U32(ctx, 4), 704), _mm_castps_si128(ctx->vu0_vf[1]));

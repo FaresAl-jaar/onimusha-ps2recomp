@@ -73,6 +73,10 @@ namespace ps2recomp
         std::string m_currentFunctionName;
 
         std::string translateInstruction(const Instruction &inst);
+        // VU0 macro mode operations update the MAC and status flags only in functions that read them.
+        static bool readsVu0Flags(const Instruction &inst);
+        std::string withVu0Flags(const Instruction &inst, std::string code) const;
+        bool m_emitVu0Flags = false;
         std::string translateInstruction(const Instruction &inst, const MemoryAccessHint &memoryHint);
         std::string emitUnhandledInstruction(const Instruction &inst, const std::string &message);
         std::string translateMMIInstruction(const Instruction &inst);

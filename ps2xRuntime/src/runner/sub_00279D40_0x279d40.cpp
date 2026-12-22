@@ -1,6 +1,7 @@
 #include <stdexcept>
 #include "ps2_runtime_macros.h"
 #include "ps2_runtime.h"
+#include "ps2_vu0_flags.h"
 #include <ps2_recompiled_functions.h>
 #include <ps2_recompiled_stubs.h>
 
@@ -25,16 +26,16 @@ void sub_00279D40_0x279d40(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtim
     ctx->vu0_vf[8] = _mm_castsi128_ps(READ128(ADD32(GPR_U32(ctx, 5), 0)));
     // 0x279d44: 0x4bfa426c  vsub.xyzw   $vf9, $vf8, $vf26
     ctx->pc = 0x279d44u;
-    { __m128 res = PS2_VSUB(ctx->vu0_vf[8], ctx->vu0_vf[26]); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[9] = PS2_VBLEND(ctx->vu0_vf[9], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VSUB(ctx->vu0_vf[8], ctx->vu0_vf[26]); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[9] = PS2_VBLEND(ctx->vu0_vf[9], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 15u); }
     // 0x279d48: 0x4bc9ed2a  vmul.xyz    $vf20, $vf29, $vf9
     ctx->pc = 0x279d48u;
-    { __m128 res = PS2_VMUL(ctx->vu0_vf[29], ctx->vu0_vf[9]); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[20] = PS2_VBLEND(ctx->vu0_vf[20], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VMUL(ctx->vu0_vf[29], ctx->vu0_vf[9]); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[20] = PS2_VBLEND(ctx->vu0_vf[20], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 14u); }
     // 0x279d4c: 0x4b14a502  vaddz.x     $vf20, $vf20, $vf20z
     ctx->pc = 0x279d4cu;
-    { __m128 res = PS2_VADD(ctx->vu0_vf[20], _mm_shuffle_ps(ctx->vu0_vf[20], ctx->vu0_vf[20], _MM_SHUFFLE(2,2,2,2))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[20] = _mm_blendv_ps(ctx->vu0_vf[20], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VADD(ctx->vu0_vf[20], _mm_shuffle_ps(ctx->vu0_vf[20], ctx->vu0_vf[20], _MM_SHUFFLE(2,2,2,2))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[20] = _mm_blendv_ps(ctx->vu0_vf[20], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 8u); }
     // 0x279d50: 0x4b14a501  vaddy.x     $vf20, $vf20, $vf20y
     ctx->pc = 0x279d50u;
-    { __m128 res = PS2_VADD(ctx->vu0_vf[20], _mm_shuffle_ps(ctx->vu0_vf[20], ctx->vu0_vf[20], _MM_SHUFFLE(1,1,1,1))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[20] = _mm_blendv_ps(ctx->vu0_vf[20], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VADD(ctx->vu0_vf[20], _mm_shuffle_ps(ctx->vu0_vf[20], ctx->vu0_vf[20], _MM_SHUFFLE(1,1,1,1))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[20] = _mm_blendv_ps(ctx->vu0_vf[20], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 8u); }
     // 0x279d54: 0x4a0002ff  vnop
     ctx->pc = 0x279d54u;
     // NOP operation, no action needed for VU0
@@ -61,7 +62,7 @@ void sub_00279D40_0x279d40(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtim
         ctx->in_delay_slot = true;
         ctx->branch_pc = 0x279D6Cu;
         // 0x279d70: 0x4b1ca545  vsuby.x     $vf21, $vf20, $vf28y (Delay Slot)
-        { __m128 res = PS2_VSUB(ctx->vu0_vf[20], _mm_shuffle_ps(ctx->vu0_vf[28], ctx->vu0_vf[28], _MM_SHUFFLE(1,1,1,1))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[21] = _mm_blendv_ps(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); }
+        { __m128 res = PS2_VSUB(ctx->vu0_vf[20], _mm_shuffle_ps(ctx->vu0_vf[28], ctx->vu0_vf[28], _MM_SHUFFLE(1,1,1,1))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[21] = _mm_blendv_ps(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 8u); }
         ctx->in_delay_slot = false;
         if (branch_taken_0x279d6c) {
             ctx->pc = 0x279DD8u;
@@ -105,25 +106,25 @@ void sub_00279D40_0x279d40(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtim
     ctx->pc = 0x279D94u;
     // 0x279d94: 0x4bf4ed98  vmulx.xyzw  $vf22, $vf29, $vf20x
     ctx->pc = 0x279d94u;
-    { __m128 res = PS2_VMUL(ctx->vu0_vf[29], _mm_shuffle_ps(ctx->vu0_vf[20], ctx->vu0_vf[20], _MM_SHUFFLE(0,0,0,0))); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[22] = _mm_blendv_ps(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VMUL(ctx->vu0_vf[29], _mm_shuffle_ps(ctx->vu0_vf[20], ctx->vu0_vf[20], _MM_SHUFFLE(0,0,0,0))); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[22] = _mm_blendv_ps(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 15u); }
     // 0x279d98: 0x4bfab5a8  vadd.xyzw   $vf22, $vf22, $vf26
     ctx->pc = 0x279d98u;
-    { __m128 res = PS2_VADD(ctx->vu0_vf[22], ctx->vu0_vf[26]); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[22] = PS2_VBLEND(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VADD(ctx->vu0_vf[22], ctx->vu0_vf[26]); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[22] = PS2_VBLEND(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 15u); }
     // 0x279d9c: 0x4bf6456c  vsub.xyzw   $vf21, $vf8, $vf22
     ctx->pc = 0x279d9cu;
-    { __m128 res = PS2_VSUB(ctx->vu0_vf[8], ctx->vu0_vf[22]); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[21] = PS2_VBLEND(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VSUB(ctx->vu0_vf[8], ctx->vu0_vf[22]); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[21] = PS2_VBLEND(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 15u); }
     // 0x279da0: 0x4bd5adea  vmul.xyz    $vf23, $vf21, $vf21
     ctx->pc = 0x279da0u;
-    { __m128 res = PS2_VMUL(ctx->vu0_vf[21], ctx->vu0_vf[21]); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[23] = PS2_VBLEND(ctx->vu0_vf[23], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VMUL(ctx->vu0_vf[21], ctx->vu0_vf[21]); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[23] = PS2_VBLEND(ctx->vu0_vf[23], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 14u); }
     // 0x279da4: 0x4b17bdc1  vaddy.x     $vf23, $vf23, $vf23y
     ctx->pc = 0x279da4u;
-    { __m128 res = PS2_VADD(ctx->vu0_vf[23], _mm_shuffle_ps(ctx->vu0_vf[23], ctx->vu0_vf[23], _MM_SHUFFLE(1,1,1,1))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[23] = _mm_blendv_ps(ctx->vu0_vf[23], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VADD(ctx->vu0_vf[23], _mm_shuffle_ps(ctx->vu0_vf[23], ctx->vu0_vf[23], _MM_SHUFFLE(1,1,1,1))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[23] = _mm_blendv_ps(ctx->vu0_vf[23], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 8u); }
     // 0x279da8: 0x4b17bdc2  vaddz.x     $vf23, $vf23, $vf23z
     ctx->pc = 0x279da8u;
-    { __m128 res = PS2_VADD(ctx->vu0_vf[23], _mm_shuffle_ps(ctx->vu0_vf[23], ctx->vu0_vf[23], _MM_SHUFFLE(2,2,2,2))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[23] = _mm_blendv_ps(ctx->vu0_vf[23], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VADD(ctx->vu0_vf[23], _mm_shuffle_ps(ctx->vu0_vf[23], ctx->vu0_vf[23], _MM_SHUFFLE(2,2,2,2))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[23] = _mm_blendv_ps(ctx->vu0_vf[23], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 8u); }
     // 0x279dac: 0x4b1cbe07  vsubw.x     $vf24, $vf23, $vf28w
     ctx->pc = 0x279dacu;
-    { __m128 res = PS2_VSUB(ctx->vu0_vf[23], _mm_shuffle_ps(ctx->vu0_vf[28], ctx->vu0_vf[28], _MM_SHUFFLE(3,3,3,3))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[24] = _mm_blendv_ps(ctx->vu0_vf[24], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VSUB(ctx->vu0_vf[23], _mm_shuffle_ps(ctx->vu0_vf[28], ctx->vu0_vf[28], _MM_SHUFFLE(3,3,3,3))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[24] = _mm_blendv_ps(ctx->vu0_vf[24], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 8u); }
     // 0x279db0: 0x4a1703bd  .word       0x4A1703BD                   # vsqrt       $Q, $vf23x # 00000000 <InstrIdType: R5900_COP2_SPECIAL2>
     ctx->pc = 0x279db0u;
     { float ft = _mm_cvtss_f32(_mm_shuffle_ps(ctx->vu0_vf[23], ctx->vu0_vf[23], _MM_SHUFFLE(0,0,0,0))); ctx->vu0_q = sqrtf(std::max(0.0f, ft)); }
@@ -202,16 +203,16 @@ label_279de0:
 label_279de4:
     // 0x279de4: 0x4bf4456c  vsub.xyzw   $vf21, $vf8, $vf20
     ctx->pc = 0x279de4u;
-    { __m128 res = PS2_VSUB(ctx->vu0_vf[8], ctx->vu0_vf[20]); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[21] = PS2_VBLEND(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VSUB(ctx->vu0_vf[8], ctx->vu0_vf[20]); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[21] = PS2_VBLEND(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 15u); }
     // 0x279de8: 0x4bd5adaa  vmul.xyz    $vf22, $vf21, $vf21
     ctx->pc = 0x279de8u;
-    { __m128 res = PS2_VMUL(ctx->vu0_vf[21], ctx->vu0_vf[21]); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[22] = PS2_VBLEND(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VMUL(ctx->vu0_vf[21], ctx->vu0_vf[21]); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[22] = PS2_VBLEND(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 14u); }
     // 0x279dec: 0x4b16b581  vaddy.x     $vf22, $vf22, $vf22y
     ctx->pc = 0x279decu;
-    { __m128 res = PS2_VADD(ctx->vu0_vf[22], _mm_shuffle_ps(ctx->vu0_vf[22], ctx->vu0_vf[22], _MM_SHUFFLE(1,1,1,1))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[22] = _mm_blendv_ps(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VADD(ctx->vu0_vf[22], _mm_shuffle_ps(ctx->vu0_vf[22], ctx->vu0_vf[22], _MM_SHUFFLE(1,1,1,1))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[22] = _mm_blendv_ps(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 8u); }
     // 0x279df0: 0x4b16b582  vaddz.x     $vf22, $vf22, $vf22z
     ctx->pc = 0x279df0u;
-    { __m128 res = PS2_VADD(ctx->vu0_vf[22], _mm_shuffle_ps(ctx->vu0_vf[22], ctx->vu0_vf[22], _MM_SHUFFLE(2,2,2,2))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[22] = _mm_blendv_ps(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VADD(ctx->vu0_vf[22], _mm_shuffle_ps(ctx->vu0_vf[22], ctx->vu0_vf[22], _MM_SHUFFLE(2,2,2,2))); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[22] = _mm_blendv_ps(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 8u); }
     // 0x279df4: 0x4a1603bd  .word       0x4A1603BD                   # vsqrt       $Q, $vf22x # 00000000 <InstrIdType: R5900_COP2_SPECIAL2>
     ctx->pc = 0x279df4u;
     { float ft = _mm_cvtss_f32(_mm_shuffle_ps(ctx->vu0_vf[22], ctx->vu0_vf[22], _MM_SHUFFLE(0,0,0,0))); ctx->vu0_q = sqrtf(std::max(0.0f, ft)); }
@@ -220,7 +221,7 @@ label_279de4:
     // VWAITQ (Q already resolved in this runtime)
     // 0x279dfc: 0x4b00e5e4  vsubq.x     $vf23, $vf28, $Q
     ctx->pc = 0x279dfcu;
-    { __m128 res = PS2_VSUB(ctx->vu0_vf[28], _mm_set1_ps(ctx->vu0_q)); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[23] = _mm_blendv_ps(ctx->vu0_vf[23], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VSUB(ctx->vu0_vf[28], _mm_set1_ps(ctx->vu0_q)); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[23] = _mm_blendv_ps(ctx->vu0_vf[23], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 8u); }
     // 0x279e00: 0x4a0002ff  vnop
     ctx->pc = 0x279e00u;
     // NOP operation, no action needed for VU0
@@ -247,7 +248,7 @@ label_279de4:
         ctx->in_delay_slot = true;
         ctx->branch_pc = 0x279E18u;
         // 0x279e1c: 0x4b0005a0  vaddq.x     $vf22, $vf0, $Q (Delay Slot)
-        { __m128 res = PS2_VADD(ctx->vu0_vf[0], _mm_set1_ps(ctx->vu0_q)); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[22] = _mm_blendv_ps(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); }
+        { __m128 res = PS2_VADD(ctx->vu0_vf[0], _mm_set1_ps(ctx->vu0_q)); __m128i mask = _mm_set_epi32(0, 0, 0, -1); ctx->vu0_vf[22] = _mm_blendv_ps(ctx->vu0_vf[22], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 8u); }
         ctx->in_delay_slot = false;
         if (branch_taken_0x279e18) {
             ctx->pc = 0x279E44u;
@@ -263,13 +264,13 @@ label_279de4:
     // VWAITQ (Q already resolved in this runtime)
     // 0x279e28: 0x4bc0ad5c  vmulq.xyz   $vf21, $vf21, $Q
     ctx->pc = 0x279e28u;
-    { __m128 res = PS2_VMUL(ctx->vu0_vf[21], _mm_set1_ps(ctx->vu0_q)); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[21] = _mm_blendv_ps(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VMUL(ctx->vu0_vf[21], _mm_set1_ps(ctx->vu0_q)); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[21] = _mm_blendv_ps(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 14u); }
     // 0x279e2c: 0x4bdcad58  vmulx.xyz   $vf21, $vf21, $vf28x
     ctx->pc = 0x279e2cu;
-    { __m128 res = PS2_VMUL(ctx->vu0_vf[21], _mm_shuffle_ps(ctx->vu0_vf[28], ctx->vu0_vf[28], _MM_SHUFFLE(0,0,0,0))); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[21] = _mm_blendv_ps(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VMUL(ctx->vu0_vf[21], _mm_shuffle_ps(ctx->vu0_vf[28], ctx->vu0_vf[28], _MM_SHUFFLE(0,0,0,0))); __m128i mask = _mm_set_epi32(0, -1, -1, -1); ctx->vu0_vf[21] = _mm_blendv_ps(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 14u); }
     // 0x279e30: 0x4bf4ad68  vadd.xyzw   $vf21, $vf21, $vf20
     ctx->pc = 0x279e30u;
-    { __m128 res = PS2_VADD(ctx->vu0_vf[21], ctx->vu0_vf[20]); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[21] = PS2_VBLEND(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); }
+    { __m128 res = PS2_VADD(ctx->vu0_vf[21], ctx->vu0_vf[20]); __m128i mask = _mm_set_epi32(-1, -1, -1, -1); ctx->vu0_vf[21] = PS2_VBLEND(ctx->vu0_vf[21], res, _mm_castsi128_ps(mask)); ps2_vu0_fmac_flags(ctx, res, 15u); }
     // 0x279e34: 0xf8950000  sqc2        $vf21, 0x0($a0)
     ctx->pc = 0x279e34u;
     WRITE128(ADD32(GPR_U32(ctx, 4), 0), _mm_castps_si128(ctx->vu0_vf[21]));

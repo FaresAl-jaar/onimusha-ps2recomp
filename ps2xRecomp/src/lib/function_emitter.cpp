@@ -40,11 +40,16 @@ namespace ps2recomp
         std::stringstream ss;
         cg.m_currentFunctionName = function.name;
 
+        cg.m_emitVu0Flags = std::any_of(instructions.begin(), instructions.end(),
+                                        [](const Instruction &inst) { return CodeGenerator::readsVu0Flags(inst); });
+
         if (useHeaders)
         {
             ss << "#include <stdexcept>\n";
             ss << "#include \"ps2_runtime_macros.h\"\n";
             ss << "#include \"ps2_runtime.h\"\n";
+            if (cg.m_emitVu0Flags)
+                ss << "#include \"ps2_vu0_flags.h\"\n";
             ss << "#include <ps2_recompiled_functions.h>\n";
             ss << "#include <ps2_recompiled_stubs.h>\n\n";
             ss << "#include \"ps2_syscalls.h\"\n";
