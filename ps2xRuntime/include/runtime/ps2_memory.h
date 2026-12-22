@@ -442,6 +442,9 @@ public:
     void syncVif1Thread(int reason = Vif1SyncGsAccess);
     // Hands over the GS work the VIF1 thread has finished, without waiting. True when nothing is left.
     bool drainVif1Thread();
+    // Runs `present` on the game thread once all VIF1 work queued before it has reached the GS, so a frame shows
+    // exactly what it would have shown without the thread. False when nothing is queued: present right away.
+    bool queueVif1Present(std::function<void()> present);
     static std::atomic<uint64_t> s_vif1Waits[Vif1SyncReasonCount];
     static std::atomic<uint64_t> s_vif1WaitNs[Vif1SyncReasonCount];
     bool vif1ThreadOn() const { return m_vif1ThreadOn; }
@@ -560,14 +563,17 @@ public:
     {
         std::vector<uint8_t> bytes;
         std::vector<Vif1CaptureOp> ops;
+        std::function<void()> present; // set for a queued frame presentation; no GS work then
     };
     struct Vif1Job
     {
         std::vector<uint8_t> data;
         uint32_t fbrst = 0;
+        std::function<void()> present;
     };
     void vif1ThreadMain();
     void replayVif1Result(const Vif1Result &result);
+    void replayVif1Results(const std::deque<Vif1Result> &results);
     bool vif1Capture(GifPathId pathId, const uint8_t *data, uint32_t sizeBytes, bool drainImmediately, bool directHl);
     bool vif1CaptureMaskPath3(bool masked);
     void syncVif1IfTouched(uint32_t address, bool write = false, uint64_t value = 0);
@@ -577,7 +583,8 @@ public:
     std::condition_variable m_vif1DoneCv;
     std::deque<Vif1Job> m_vif1Jobs;
     std::deque<Vif1Result> m_vif1Results;
-    uint32_t m_vif1InFlight = 0;
+    uint32_t m_vif1InFlight = 0;         // jobs not finished yet, presentations included
+    uint32_t m_vif1TransfersInFlight = 0; // the transfers among them
     bool m_vif1Stop = false;
     bool m_vif1ThreadOn = false;
     bool m_vif1Replaying = false;

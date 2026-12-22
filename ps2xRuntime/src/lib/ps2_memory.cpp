@@ -79,17 +79,30 @@ namespace
 
 namespace
 {
-    // True when the data holds an A+D write to SIGNAL (register 0x60 in the upper half of a qword). Pixel data
-    // that looks the same only costs the hand-over to the VIF1 thread.
+    // True when the data holds an A+D write to SIGNAL: register 0x60 in the upper half of a qword, inside the
+    // loop of a PACKED GIF tag whose only register is A+D. The tag check matters, index lists in the 3D chains
+    // hold 0x60 as a plain number and would otherwise keep every frame off the VIF1 thread.
     bool chainHasGsSignal(const std::vector<uint8_t> &data)
     {
         const size_t qwords = data.size() / 16u;
-        for (size_t i = 0; i < qwords; ++i)
+        auto half = [&data](size_t qword, size_t offset)
         {
-            uint64_t upper;
-            std::memcpy(&upper, data.data() + i * 16u + 8u, sizeof(upper));
-            if (upper == 0x60u)
-                return true;
+            uint64_t value;
+            std::memcpy(&value, data.data() + qword * 16u + offset, sizeof(value));
+            return value;
+        };
+        for (size_t i = 1; i < qwords; ++i)
+        {
+            if (half(i, 8u) != 0x60u)
+                continue;
+            for (size_t back = 1; back <= 64u && back <= i; ++back)
+            {
+                const uint64_t upper = half(i - back, 8u), lower = half(i - back, 0u);
+                if (upper == 0x0Eu && (lower >> 60) == 1u && ((lower >> 58) & 0x3u) == 0u && (lower & 0x7FFFu) >= back)
+                    return true;
+                if (upper > 0x62u) // not an A+D qword, so no loop reaches from there to here
+                    break;
+            }
         }
         return false;
     }
@@ -2213,10 +2226,10 @@ void PS2Memory::processPendingTransfers()
             {
                 std::unique_lock<std::mutex> lock(m_vif1Mutex);
                 // At most two frames of VIF1 work may wait; the game thread waits beyond that.
-                if (m_vif1InFlight >= 2u)
+                if (m_vif1TransfersInFlight >= 2u)
                 {
                     const auto start = std::chrono::steady_clock::now();
-                    m_vif1DoneCv.wait(lock, [this] { return m_vif1InFlight < 2u; });
+                    m_vif1DoneCv.wait(lock, [this] { return m_vif1TransfersInFlight < 2u; });
                     s_vif1Waits[Vif1SyncTransfers].fetch_add(1, std::memory_order_relaxed);
                     s_vif1WaitNs[Vif1SyncTransfers].fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                                                                          std::chrono::steady_clock::now() - start)
@@ -2227,6 +2240,7 @@ void PS2Memory::processPendingTransfers()
                 {
                     m_vif1Jobs.push_back(std::move(job));
                     ++m_vif1InFlight;
+                    ++m_vif1TransfersInFlight;
                 }
                 m_vif1Pending.store(true, std::memory_order_release);
             }
@@ -3247,14 +3261,24 @@ void PS2Memory::vif1ThreadMain()
             m_vif1Jobs.pop_front();
         }
         Vif1Result result;
-        m_vif1Capture = &result;
-        m_vif1JobFbrst = job.fbrst;
-        processVIF1Data(job.data.data(), static_cast<uint32_t>(job.data.size()));
-        m_vif1Capture = nullptr;
+        const bool isPresent = static_cast<bool>(job.present);
+        if (isPresent)
+        {
+            result.present = std::move(job.present);
+        }
+        else
+        {
+            m_vif1Capture = &result;
+            m_vif1JobFbrst = job.fbrst;
+            processVIF1Data(job.data.data(), static_cast<uint32_t>(job.data.size()));
+            m_vif1Capture = nullptr;
+        }
         {
             std::lock_guard<std::mutex> lock(m_vif1Mutex);
             m_vif1Results.push_back(std::move(result));
             --m_vif1InFlight;
+            if (!isPresent)
+                --m_vif1TransfersInFlight;
         }
         m_vif1DoneCv.notify_all();
     }
@@ -3304,6 +3328,35 @@ void PS2Memory::replayVif1Result(const Vif1Result &result)
     }
 }
 
+void PS2Memory::replayVif1Results(const std::deque<Vif1Result> &results)
+{
+    m_vif1Replaying = true;
+    for (size_t i = 0; i < results.size(); ++i)
+    {
+        if (!results[i].present)
+            replayVif1Result(results[i]);
+        else if (i + 1u >= results.size() || !results[i + 1u].present) // of several in a row only the last shows
+            results[i].present();
+    }
+    m_vif1Replaying = false;
+}
+
+bool PS2Memory::queueVif1Present(std::function<void()> present)
+{
+    if (drainVif1Thread())
+        return false;
+    {
+        std::lock_guard<std::mutex> lock(m_vif1Mutex);
+        Vif1Job job;
+        job.present = std::move(present);
+        m_vif1Jobs.push_back(std::move(job));
+        ++m_vif1InFlight;
+        m_vif1Pending.store(true, std::memory_order_release);
+    }
+    m_vif1JobCv.notify_one();
+    return true;
+}
+
 std::atomic<uint64_t> PS2Memory::s_vif1Waits[PS2Memory::Vif1SyncReasonCount] = {};
 std::atomic<uint64_t> PS2Memory::s_vif1WaitNs[PS2Memory::Vif1SyncReasonCount] = {};
 
@@ -3330,10 +3383,7 @@ void PS2Memory::syncVif1Thread(int reason)
         results.swap(m_vif1Results);
         m_vif1Pending.store(false, std::memory_order_release);
     }
-    m_vif1Replaying = true;
-    for (const Vif1Result &result : results)
-        replayVif1Result(result);
-    m_vif1Replaying = false;
+    replayVif1Results(results);
 }
 
 void PS2Memory::syncVif1IfTouched(uint32_t address, bool write, uint64_t value)
@@ -3388,9 +3438,6 @@ bool PS2Memory::drainVif1Thread()
         if (idle)
             m_vif1Pending.store(false, std::memory_order_release);
     }
-    m_vif1Replaying = true;
-    for (const Vif1Result &result : results)
-        replayVif1Result(result);
-    m_vif1Replaying = false;
+    replayVif1Results(results);
     return idle;
 }

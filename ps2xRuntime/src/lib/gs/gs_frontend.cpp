@@ -4,6 +4,7 @@
 #include <vector>
 #include <string>
 #include <mutex>
+#include <functional>
 #include <map>
 #include "runtime/gs/gs_frontend.h"
 #include "runtime/native/native_texture_cache.h"
@@ -23,7 +24,9 @@ extern std::atomic<uint64_t> g_ps2xGfxCounters[8];
 // seeing everything in the original order.
 void (*g_ps2xGsAccessHook)() = nullptr;
 // The same for presenting a frame (separate so the wait can be told apart).
-bool (*g_ps2xGsPresentHook)() = nullptr;
+void (*g_ps2xGsPresentHook)() = nullptr;
+// Queues a presentation behind the GS work still under way; false when there is none.
+bool (*g_ps2xGsQueuePresentHook)(std::function<void()>) = nullptr;
 // Set by the runtime: serves the GS interrupt for a SIGNAL right away.
 void (*g_ps2xGsSignalHook)() = nullptr;
 
@@ -548,7 +551,7 @@ GSPresentationRequest GS::buildPresentationRequestUnlocked() const
 void GS::latchHostPresentationFrame()
 {
     if (g_ps2xGsPresentHook)
-        (void)g_ps2xGsPresentHook();
+        g_ps2xGsPresentHook();
     // A GPU renderer presents on the game thread (presentOnDrawThread); the window only reads what it stored.
     {
         std::lock_guard<std::mutex> backendLock(m_backendLifetimeMutex);
@@ -560,15 +563,36 @@ void GS::latchHostPresentationFrame()
 
 void GS::presentOnDrawThread()
 {
-    // While the VIF1 thread still draws the next frame, the last frame stays on screen instead of waiting.
-    if (g_ps2xGsPresentHook && !g_ps2xGsPresentHook())
-        return;
-    ps2x::prof::Scope profScope(ps2x::prof::Present);
+    bool onDrawThread = false;
     {
         std::lock_guard<std::mutex> backendLock(m_backendLifetimeMutex);
-        if (!m_backend || !m_backend->PresentsOnDrawThread())
+        onDrawThread = m_backend && m_backend->PresentsOnDrawThread();
+    }
+    if (!onDrawThread)
+    {
+        // The CPU renderer's picture is read by the window at any time, so its memory has to be complete here.
+        if (g_ps2xGsPresentHook)
+            g_ps2xGsPresentHook();
+        return;
+    }
+    if (g_ps2xGsQueuePresentHook && m_privRegs)
+    {
+        DisplayRegisters registers;
+        registers.pmode = m_privRegs->pmode;
+        registers.smode2 = m_privRegs->smode2;
+        registers.dispfb1 = m_privRegs->dispfb1;
+        registers.display1 = m_privRegs->display1;
+        registers.dispfb2 = m_privRegs->dispfb2;
+        registers.display2 = m_privRegs->display2;
+        registers.bgcolor = m_privRegs->bgcolor;
+        registers.vsyncTick = m_privRegs->vsyncTick.load(std::memory_order_acquire);
+        if (g_ps2xGsQueuePresentHook([this, registers]
+                                     {
+                                         ps2x::prof::Scope profScope(ps2x::prof::Present);
+                                         latchHostPresentationFrameNow(&registers); }))
             return;
     }
+    ps2x::prof::Scope profScope(ps2x::prof::Present);
     latchHostPresentationFrameNow();
 }
 
@@ -583,7 +607,7 @@ bool GS::latchedHostPresentationTexture(uint32_t &texture, uint32_t &width, uint
     return true;
 }
 
-void GS::latchHostPresentationFrameNow()
+void GS::latchHostPresentationFrameNow(const DisplayRegisters *registers)
 {
     GSPresentationRequest request{};
     {
@@ -598,6 +622,17 @@ void GS::latchHostPresentationFrameNow()
             return;
         }
         request = buildPresentationRequestUnlocked();
+    }
+    if (registers)
+    {
+        request.pmode = registers->pmode;
+        request.smode2 = registers->smode2;
+        request.dispfb1 = registers->dispfb1;
+        request.display1 = registers->display1;
+        request.dispfb2 = registers->dispfb2;
+        request.display2 = registers->display2;
+        request.bgcolor = registers->bgcolor;
+        request.vsyncTick = registers->vsyncTick;
     }
 
     PresentationFrame frame{};

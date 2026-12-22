@@ -132,6 +132,11 @@ public:
     void latchHostPresentationFrame();
     // Called on the game thread at each VBlank: presents there when the renderer needs its own thread.
     void presentOnDrawThread();
+    // The registers that choose the picture, as they are at a VBlank whose drawing is still under way.
+    struct DisplayRegisters
+    {
+        uint64_t pmode = 0, smode2 = 0, dispfb1 = 0, display1 = 0, dispfb2 = 0, display2 = 0, bgcolor = 0, vsyncTick = 0;
+    };
     // The latched frame as a GL texture, when the GPU renderer handed one over.
     bool latchedHostPresentationTexture(uint32_t &texture, uint32_t &width, uint32_t &height) const;
     bool copyLatchedHostPresentationFrame(std::vector<uint8_t> &outPixels,
@@ -228,7 +233,7 @@ private:
     bool m_hasPreferredDisplaySource = false;
     std::vector<uint8_t> m_hostPresentationFrame;
     uint32_t m_hostPresentationTexture = 0;
-    void latchHostPresentationFrameNow();
+    void latchHostPresentationFrameNow(const DisplayRegisters *registers = nullptr);
     uint32_t m_hostPresentationWidth = 0;
     uint32_t m_hostPresentationHeight = 0;
     uint32_t m_hostPresentationDisplayFbp = 0;

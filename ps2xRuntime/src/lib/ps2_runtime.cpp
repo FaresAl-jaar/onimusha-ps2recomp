@@ -523,7 +523,8 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
 
 extern void (*g_ps2xGsSignalHook)();
 extern void (*g_ps2xGsAccessHook)();
-extern bool (*g_ps2xGsPresentHook)();
+extern void (*g_ps2xGsPresentHook)();
+extern bool (*g_ps2xGsQueuePresentHook)(std::function<void()>);
 void ps2xRefreshActiveDmaChains();
 namespace
 {
@@ -780,6 +781,7 @@ PS2Runtime::~PS2Runtime()
         g_ps2xGsSignalHook = nullptr;
         g_ps2xGsAccessHook = nullptr;
         g_ps2xGsPresentHook = nullptr;
+        g_ps2xGsQueuePresentHook = nullptr;
     }
     try
     {
@@ -976,22 +978,14 @@ bool PS2Runtime::syncCoreSubsystems()
                                     R5900Context *cpuContext = m_eeScheduler ? m_eeScheduler->currentContext() : nullptr;
                                     return (cpuContext ? cpuContext : &m_cpuContext)->vu0_fbrst; });
     g_ps2xGsAccessHook = [] { if (s_signalRuntime) s_signalRuntime->memory().syncVif1Thread(PS2Memory::Vif1SyncGsAccess); };
-    // Present without waiting for the VIF1 thread; after two VBlanks in a row without a finished frame, wait
-    // once so the picture can never stand still.
-    g_ps2xGsPresentHook = []() -> bool
+    // The GPU renderer's frames queue behind the drawing they belong to; the CPU renderer waits for it.
+    g_ps2xGsPresentHook = []
     {
-        static int s_skipped = 0;
-        if (!s_signalRuntime || s_signalRuntime->memory().drainVif1Thread())
-        {
-            s_skipped = 0;
-            return true;
-        }
-        if (++s_skipped < 2)
-            return false;
-        s_signalRuntime->memory().syncVif1Thread(PS2Memory::Vif1SyncPresent);
-        s_skipped = 0;
-        return true;
+        if (s_signalRuntime)
+            s_signalRuntime->memory().syncVif1Thread(PS2Memory::Vif1SyncPresent);
     };
+    g_ps2xGsQueuePresentHook = [](std::function<void()> present) -> bool
+    { return s_signalRuntime && s_signalRuntime->memory().queueVif1Present(std::move(present)); };
     resetIop();
     m_vu0.reset();
     m_vu1.reset();
