@@ -3416,7 +3416,23 @@ void PS2Memory::syncVif1IfTouched(uint32_t address, bool write, uint64_t value)
         syncVif1Thread(Vif1SyncGsPriv);
     }
     else if ((phys >= 0x10003800u && phys < 0x10004000u) || (phys >= 0x10005000u && phys < 0x10006000u))
+    {
+        // VIF1_STAT: a transfer is over for the game as soon as it starts, and the value read comes from
+        // m_ioRegisters, which the thread never writes. sceGsSyncPath polls it every frame, no wait needed.
+        if (!write && phys == 0x10003C00u)
+        {
+            drainVif1Thread();
+            return;
+        }
+        if (static const bool s_log = std::getenv("PS2X_VIF1_SYNC_LOG") != nullptr; s_log && m_vif1InFlight != 0u)
+        {
+            static int s_logged = 0;
+            if (s_logged++ < 40)
+                std::fprintf(stderr, "[vif1 sync] VIF register %08x %s %llx while the VIF1 thread works\n", phys,
+                             write ? "write" : "read", static_cast<unsigned long long>(value));
+        }
         syncVif1Thread(Vif1SyncVifRegs); // VIF registers and the VIF1 FIFO
+    }
     else if (phys >= 0x11008000u && phys < 0x11010000u)
         syncVif1Thread(Vif1SyncVu1Mem);
 }
